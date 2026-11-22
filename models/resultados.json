@@ -1,0 +1,45 @@
+{
+  "KNN": {
+    "k": 1,
+    "pca_components": 60,
+    "metric": "cosine",
+    "accuracy": 0.8365,
+    "f1_macro": 0.8359,
+    "f1_weighted": 0.8397,
+    "tiempo_entrenamiento_s": 0.810878,
+    "archivo_modelo": "models/knn_rostro.joblib"
+  },
+  "Arbol_Decision": {
+    "max_depth": 5,
+    "accuracy": 0.75,
+    "f1_macro": 0.7496,
+    "f1_weighted": 0.7489,
+    "tiempo_entrenamiento_s": 1.055285,
+    "archivo_modelo": "models/arbol_rostro.joblib"
+  },
+  "Random_Forest": {
+    "n_estimators": 100,
+    "accuracy": 0.9135,
+    "f1_macro": 0.9144,
+    "f1_weighted": 0.9151,
+    "tiempo_entrenamiento_s": 0.296451,
+    "archivo_modelo": "models/random_forest_rostro.joblib"
+  },
+  "SVM": {
+    "kernel": "rbf",
+    "C": 10.0,
+    "accuracy": 0.9135,
+    "f1_macro": 0.9114,
+    "f1_weighted": 0.9139,
+    "tiempo_entrenamiento_s": 2.868478,
+    "archivo_modelo": "models/svm_rostro.joblib"
+  },
+  "CNN": {
+    "epocas": 10,
+    "accuracy": 0.8846,
+    "f1_macro": 0.8898,
+    "f1_weighted": 0.8843,
+    "tiempo_entrenamiento_s": 11.936906,
+    "archivo_modelo": "models/cnn_rostro.keras"
+  }
+}

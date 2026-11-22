@@ -1,0 +1,30 @@
+# Entorno virtual
+.venv/
+venv/
+env/
+
+# Cache de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Videos y frames privados (solo conservar el script de extracción)
+videos/*
+!videos/extraer_frames.py
+
+# Datos privados crudos y procesados (solo mantener carpetas base)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Modelos entrenados (pesados / generados; conservar métricas y gráfica)
+models/*
+!models/.gitkeep
+!models/resultados.json
+!models/comparacion_modelos.png
+
+# Sistema operativo / IDE
+.DS_Store
+.vscode/
+.idea/
