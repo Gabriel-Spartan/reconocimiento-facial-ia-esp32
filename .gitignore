@@ -18,12 +18,6 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 
-# Modelos entrenados (pesados / generados; conservar métricas y gráfica)
-models/*
-!models/.gitkeep
-!models/resultados.json
-!models/comparacion_modelos.png
-
 # Sistema operativo / IDE
 .DS_Store
 .vscode/

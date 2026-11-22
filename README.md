@@ -2,11 +2,11 @@
 
 Sistema de detección y reconocimiento facial en tiempo real que clasifica **5 categorías** (4 personas autorizadas + no autorizados) y compara **5 algoritmos de IA** bajo el mismo preprocesamiento (`64×64` px, escala de grises, Haar Cascade y `equalizeHist`):
 
-* **KNN** (`StandardScaler + PCA(60) + cosine`)
-* **Árbol de Decisión**
 * **Random Forest** *(ganador en Test: 91.35% Accuracy, 0.9144 F1 Macro)*
 * **SVM** *(91.35% Accuracy, 0.9114 F1 Macro)*
-* **CNN** *(TensorFlow/Keras)*
+* **CNN** *(TensorFlow/Keras — 88.46% Accuracy)*
+* **KNN** *(StandardScaler + PCA(60) + cosine — 83.65% Accuracy)*
+* **Árbol de Decisión** *(75.00% Accuracy)*
 
 ## Clases y Colores
 
@@ -18,42 +18,59 @@ Sistema de detección y reconocimiento facial en tiempo real que clasifica **5 c
 | `3` | Erick Aguilar | Azul |
 | `4` | Maybelline Navarro | Blanco |
 
-## Cómo ejecutar la prueba con cámara (`prueba_camara.py`)
+## Cómo clonar y probar la cámara (`prueba_camara.py`)
 
-### 1. Crear el entorno virtual e instalar dependencias (Python 3.12)
+Los 5 modelos ya entrenados están incluidos en `models/`, así que **solo necesitas clonar, instalar dependencias y ejecutar**:
 
+### 1. Clonar el repositorio
+
+```bash
+git clone <URL_DEL_REPOSITORIO>
+cd <CARPETA_DEL_REPOSITORIO>
+```
+
+### 2. Crear entorno virtual e instalar dependencias (Python 3.12)
+
+En **Linux / macOS**:
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Colocar el modelo entrenado en `models/`
+En **Windows (PowerShell)**:
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
 
-Los videos, imágenes del dataset y archivos de modelos entrenados (`.joblib` / `.keras`) **no se suben al repositorio** por privacidad y tamaño.
-
-* **Opción rápida (para probar directo):** copia en la carpeta `models/` el archivo del modelo compartido (por ejemplo `random_forest_rostro.joblib`, `svm_rostro.joblib` o `cnn_rostro.keras`).
-* **Opción completa (reentrenar desde cero):** coloca los videos en `videos/` y ejecuta en orden:
-  1. `python videos/extraer_frames.py <video.mp4> --cada 0.5`
-  2. `python src/01_construir_dataset.py`
-  3. `python src/02_preprocesar.py`
-  4. `python src/03_random_forest.py` *(o `03_svm.py`, `03_cnn.py`, `03_knn.py`, `03_arbol.py`)*
-  5. `python src/04_comparar_metricas.py`
-
-### 3. Ejecutar la cámara en tiempo real
+### 3. Ejecutar la prueba en vivo con cámara web
 
 Con el modelo ganador (**Random Forest**):
 ```bash
-.venv/bin/python src/prueba_camara.py
+python src/prueba_camara.py
 ```
 
-Con otro modelo disponible en `models/`:
+También puedes probar cualquiera de los otros modelos entrenados:
 ```bash
-.venv/bin/python src/prueba_camara.py --modelo svm
-.venv/bin/python src/prueba_camara.py --modelo cnn
+python src/prueba_camara.py --modelo svm
+python src/prueba_camara.py --modelo cnn
+python src/prueba_camara.py --modelo knn
+python src/prueba_camara.py --modelo arbol
 ```
 
 Para cerrar la ventana presiona **`q`**, **`ESC`** o el botón **`X`**.
+
+## Reentrenar desde cero (opcional)
+
+Los videos y fotos crudas (`videos/` y `data/`) se mantienen privados fuera del repositorio. Si dispones de los videos en `videos/`, el orden de ejecución es:
+
+1. `python videos/extraer_frames.py <video.mp4> --cada 0.5`
+2. `python src/01_construir_dataset.py`
+3. `python src/02_preprocesar.py`
+4. `python src/03_knn.py`, `03_arbol.py`, `03_random_forest.py`, `03_svm.py`, `03_cnn.py`
+5. `python src/04_comparar_metricas.py`
 
 ## Documentación
 
