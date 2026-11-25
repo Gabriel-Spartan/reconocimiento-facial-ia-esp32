@@ -1,7 +1,7 @@
 """
 03_svm.py
 
-Entrena y evalúa el modelo SVM (Support Vector Machine - SVC):
+Entrena y evalúa SVM (SVC) sobre los 128 embeddings faciales de SFace:
 - Selecciona la mejor combinación de kernel y C en Validación (15%).
 - Mide el tiempo de entrenamiento (.fit()) con time.perf_counter().
 - Evalúa Accuracy y F1-Score en Test (15%).
@@ -36,17 +36,13 @@ def main() -> None:
     data = np.load(DATASET_NPZ, allow_pickle=True)
     clases = list(data["clases"])
 
-    X_train = data["X_train"].reshape(len(data["X_train"]), -1)
-    y_train = data["y_train"]
-    X_val = data["X_val"].reshape(len(data["X_val"]), -1)
-    y_val = data["y_val"]
-    X_test = data["X_test"].reshape(len(data["X_test"]), -1)
-    y_test = data["y_test"]
+    X_train, y_train = data["X_emb_train"], data["y_train"]
+    X_val, y_val = data["X_emb_val"], data["y_val"]
+    X_test, y_test = data["X_emb_test"], data["y_test"]
 
-    # Buscar mejor kernel y C en Validación
     mejor_cfg = ("rbf", 10.0)
     mejor_val_acc = -1.0
-    print("Buscando mejor configuración de SVM en Validación:")
+    print("Buscando mejor configuración de SVM en Validación (embeddings SFace 128D):")
     for kernel in ["linear", "rbf"]:
         for C in [1.0, 10.0]:
             svm_tmp = SVC(kernel=kernel, C=C, random_state=SEMILLA)
@@ -63,13 +59,12 @@ def main() -> None:
     modelo.fit(X_train, y_train)
     tiempo_entrenamiento = time.perf_counter() - inicio
 
-    # Evaluación en Test (15%)
     y_pred = modelo.predict(X_test)
     acc = accuracy_score(y_test, y_pred)
     f1_macro = f1_score(y_test, y_pred, average="macro")
     f1_weighted = f1_score(y_test, y_pred, average="weighted")
 
-    print(f"\n=== Resultados SVM (kernel={kernel}, C={C}) en Test ===")
+    print(f"\n=== Resultados SVM (SFace 128D, kernel={kernel}, C={C}) en Test ===")
     print(f"Accuracy:               {acc:.4f}")
     print(f"F1-Score (macro):       {f1_macro:.4f}")
     print(f"F1-Score (weighted):    {f1_weighted:.4f}")
@@ -81,6 +76,7 @@ def main() -> None:
     guardar_resultado(
         "SVM",
         {
+            "entrada": "SFace_128D",
             "kernel": kernel,
             "C": C,
             "accuracy": round(float(acc), 4),

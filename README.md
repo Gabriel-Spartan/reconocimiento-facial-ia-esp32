@@ -1,12 +1,21 @@
 # Reconocimiento Facial con IA y Señalización LED (ESP32)
 
-Sistema de detección y reconocimiento facial en tiempo real que clasifica **5 categorías** (4 personas autorizadas + no autorizados) y compara **5 algoritmos de IA** bajo el mismo preprocesamiento (`64×64` px, escala de grises, Haar Cascade y `equalizeHist`):
+Sistema de detección y reconocimiento facial en tiempo real que clasifica **5 categorías** (4 personas autorizadas + no autorizados) combinando:
 
-* **Random Forest** *(ganador en Test: 91.35% Accuracy, 0.9144 F1 Macro)*
-* **SVM** *(91.35% Accuracy, 0.9114 F1 Macro)*
-* **CNN** *(TensorFlow/Keras — 88.46% Accuracy)*
-* **KNN** *(StandardScaler + PCA(60) + cosine — 83.65% Accuracy)*
-* **Árbol de Decisión** *(75.00% Accuracy)*
+* **Detección y alineación facial:** **YuNet** (`cv2.FaceDetectorYN`, OpenCV) con soporte para múltiples rostros, inclinaciones y perfiles.
+* **Extracción de características:**
+  * **SFace (`128` embeddings preentrenados):** entrada para **SVM, Random Forest, KNN y Árbol de Decisión**.
+  * **Imagen alineada `64×64` en escala de grises:** entrada para que la **CNN propia (TensorFlow/Keras)** extraiga sus propias características.
+
+## Resultados en Test (15%)
+
+| Modelo | Entrada | Accuracy | F1 Macro | Tiempo `.fit()` |
+| :--- | :--- | :---: | :---: | :---: |
+| **SVM (`rbf, C=10`)** *(Ganador)* | SFace 128D | **99.94%** | **0.9993** | 7.40 s |
+| **CNN (`17` épocas)** | 64×64 alineado | **99.50%** | **0.9943** | 439.90 s |
+| **Random Forest (`200` árboles)** | SFace 128D | **99.09%** | **0.9911** | 3.69 s |
+| **KNN (`k=1, cosine`)** | SFace 128D | **97.72%** | **0.9761** | **0.002 s** |
+| **Árbol de Decisión** | SFace 128D | **94.36%** | **0.9421** | 2.95 s |
 
 ## Clases y Colores
 
@@ -18,18 +27,11 @@ Sistema de detección y reconocimiento facial en tiempo real que clasifica **5 c
 | `3` | Erick Aguilar | Azul |
 | `4` | Maybelline Navarro | Blanco |
 
-## Cómo clonar y probar la cámara (`prueba_camara.py`)
+## Cómo clonar y ejecutar el sistema (`05_sistema_led.py`)
 
-Los 5 modelos ya entrenados están incluidos en `models/`, así que **solo necesitas clonar, instalar dependencias y ejecutar**:
+Los modelos entrenados y los `.onnx` preentrenados (`YuNet` y `SFace`) están incluidos en `models/`, así que **solo necesitas clonar, instalar dependencias y ejecutar** (funciona también sin ESP32 conectado):
 
-### 1. Clonar el repositorio
-
-```bash
-git clone <URL_DEL_REPOSITORIO>
-cd <CARPETA_DEL_REPOSITORIO>
-```
-
-### 2. Crear entorno virtual e instalar dependencias (Python 3.12)
+### 1. Crear entorno virtual e instalar dependencias (Python 3.12)
 
 En **Linux / macOS**:
 ```bash
@@ -45,32 +47,37 @@ py -3.12 -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 3. Ejecutar la prueba en vivo con cámara web
+### 2. Ejecutar en tiempo real (`05_sistema_led.py`)
 
-Con el modelo ganador (**Random Forest**):
+**Prueba rápida con webcam de la laptop (sin ESP32):**
 ```bash
-python src/prueba_camara.py
+python src/05_sistema_led.py
 ```
 
-También puedes probar cualquiera de los otros modelos entrenados:
+**Sistema completo en red del celular (Cámara IP + ESP32 con 5 LEDs por Wi-Fi):**
 ```bash
-python src/prueba_camara.py --modelo svm
-python src/prueba_camara.py --modelo cnn
-python src/prueba_camara.py --modelo knn
-python src/prueba_camara.py --modelo arbol
+python src/05_sistema_led.py \
+  --modelo svm \
+  --fuente http://192.168.43.1:8080/video \
+  --esp32-ip 192.168.43.120
 ```
 
-Para cerrar la ventana presiona **`q`**, **`ESC`** o el botón **`X`**.
+También puedes elegir cualquiera de los otros modelos entrenados (`--modelo cnn`, `rf`, `knn` o `arbol`). Para cerrar la ventana presiona **`q`**, **`ESC`** o el botón **`X`**.
 
-## Reentrenar desde cero (opcional)
+## Pipeline completo (reentrenar desde cero)
 
-Los videos y fotos crudas (`videos/` y `data/`) se mantienen privados fuera del repositorio. Si dispones de los videos en `videos/`, el orden de ejecución es:
+1. `python src/01_construir_dataset.py`
+2. `python src/02_preprocesar.py`
+3. `python src/03_knn.py`, `03_arbol.py`, `03_random_forest.py`, `03_svm.py`, `03_cnn.py`
+4. `python src/04_comparar_metricas.py`
+5. `python src/05_sistema_led.py`
 
-1. `python videos/extraer_frames.py <video.mp4> --cada 0.5`
-2. `python src/01_construir_dataset.py`
-3. `python src/02_preprocesar.py`
-4. `python src/03_knn.py`, `03_arbol.py`, `03_random_forest.py`, `03_svm.py`, `03_cnn.py`
-5. `python src/04_comparar_metricas.py`
+## Firmware ESP32
+
+```bash
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/led_esp32
+arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 firmware/led_esp32
+```
 
 ## Documentación
 

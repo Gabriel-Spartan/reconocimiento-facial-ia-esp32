@@ -1,7 +1,7 @@
 """
 03_arbol.py
 
-Entrena y evalúa el modelo Árbol de Decisión (DecisionTreeClassifier):
+Entrena y evalúa el modelo Árbol de Decisión sobre los 128 embeddings faciales de SFace:
 - Selecciona la mejor profundidad (max_depth) en Validación (15%).
 - Mide el tiempo de entrenamiento (.fit()) con time.perf_counter().
 - Evalúa Accuracy y F1-Score en Test (15%).
@@ -36,17 +36,13 @@ def main() -> None:
     data = np.load(DATASET_NPZ, allow_pickle=True)
     clases = list(data["clases"])
 
-    X_train = data["X_train"].reshape(len(data["X_train"]), -1)
-    y_train = data["y_train"]
-    X_val = data["X_val"].reshape(len(data["X_val"]), -1)
-    y_val = data["y_val"]
-    X_test = data["X_test"].reshape(len(data["X_test"]), -1)
-    y_test = data["y_test"]
+    X_train, y_train = data["X_emb_train"], data["y_train"]
+    X_val, y_val = data["X_emb_val"], data["y_val"]
+    X_test, y_test = data["X_emb_test"], data["y_test"]
 
-    # Buscar mejor max_depth en Validación
     mejor_depth = None
     mejor_val_acc = -1.0
-    print("Buscando mejor max_depth en Validación:")
+    print("Buscando mejor max_depth en Validación (embeddings SFace 128D):")
     for depth in [5, 10, 15, 20, None]:
         arbol_tmp = DecisionTreeClassifier(max_depth=depth, random_state=SEMILLA)
         arbol_tmp.fit(X_train, y_train)
@@ -56,19 +52,17 @@ def main() -> None:
             mejor_val_acc = val_acc
             mejor_depth = depth
 
-    # Entrenar modelo final midiendo tiempo de .fit()
     modelo = DecisionTreeClassifier(max_depth=mejor_depth, random_state=SEMILLA)
     inicio = time.perf_counter()
     modelo.fit(X_train, y_train)
     tiempo_entrenamiento = time.perf_counter() - inicio
 
-    # Evaluación en Test (15%)
     y_pred = modelo.predict(X_test)
     acc = accuracy_score(y_test, y_pred)
     f1_macro = f1_score(y_test, y_pred, average="macro")
     f1_weighted = f1_score(y_test, y_pred, average="weighted")
 
-    print(f"\n=== Resultados Árbol de Decisión (max_depth={mejor_depth}) en Test ===")
+    print(f"\n=== Resultados Árbol de Decisión (SFace 128D, max_depth={mejor_depth}) en Test ===")
     print(f"Accuracy:               {acc:.4f}")
     print(f"F1-Score (macro):       {f1_macro:.4f}")
     print(f"F1-Score (weighted):    {f1_weighted:.4f}")
@@ -80,6 +74,7 @@ def main() -> None:
     guardar_resultado(
         "Arbol_Decision",
         {
+            "entrada": "SFace_128D",
             "max_depth": mejor_depth,
             "accuracy": round(float(acc), 4),
             "f1_macro": round(float(f1_macro), 4),
