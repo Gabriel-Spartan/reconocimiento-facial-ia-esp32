@@ -21,6 +21,7 @@ SEMILLA = 42
 
 
 def guardar_resultado(nombre: str, datos: dict) -> None:
+    """Guarda o actualiza las métricas del modelo en models/resultados.json."""
     resultados = {}
     if RESULTADOS_JSON.exists():
         resultados = json.loads(RESULTADOS_JSON.read_text(encoding="utf-8"))
@@ -29,6 +30,7 @@ def guardar_resultado(nombre: str, datos: dict) -> None:
 
 
 def main() -> None:
+    """Busca el mejor n_estimators en Validación, entrena Random Forest y evalúa en Test."""
     data = np.load(DATASET_NPZ, allow_pickle=True)
     clases = list(data["clases"])
 

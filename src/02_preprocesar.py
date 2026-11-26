@@ -60,6 +60,7 @@ def recortar_rostro_yunet(img_bgr: np.ndarray, face: np.ndarray) -> np.ndarray |
 
 
 def detectar_y_recortar(img_bgr: np.ndarray, detector) -> np.ndarray | None:
+    """Detecta el rostro más grande con YuNet y devuelve su recorte alineado 64x64."""
     h, w = img_bgr.shape[:2]
     if max(h, w) > MAX_LADO_YUNET:
         escala = MAX_LADO_YUNET / max(h, w)
@@ -76,6 +77,7 @@ def detectar_y_recortar(img_bgr: np.ndarray, detector) -> np.ndarray | None:
 
 
 def aumentar_imagen(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Aplica volteo horizontal, rotación leve y cambio de brillo para Data Augmentation."""
     out = img.copy()
     if rng.random() < 0.5:
         out = cv2.flip(out, 1)
@@ -88,6 +90,7 @@ def aumentar_imagen(img: np.ndarray, rng: np.random.Generator) -> np.ndarray:
 
 
 def balancear_train(X_train: np.ndarray, y_train: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Iguala todas las clases en Train al tamaño de la mayor usando Data Augmentation."""
     rng = np.random.default_rng(SEMILLA)
     conteos = [int(np.sum(y_train == i)) for i in range(len(CLASES))]
     objetivo = max(conteos)
@@ -111,6 +114,7 @@ def balancear_train(X_train: np.ndarray, y_train: np.ndarray) -> tuple[np.ndarra
 
 
 def main() -> None:
+    """Recorta los rostros, divide 70/15/15 estratificado, balancea Train y guarda dataset.npz."""
     if not YUNET_PATH.exists():
         raise FileNotFoundError(f"No se encontró YuNet en: {YUNET_PATH}")
 

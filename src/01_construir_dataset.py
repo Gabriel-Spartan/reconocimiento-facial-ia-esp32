@@ -40,12 +40,14 @@ CASCADE_PATH = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
 
 
 def limpiar_imagenes(carpeta: Path) -> None:
+    """Elimina imágenes y enlaces previos de una carpeta para evitar duplicados."""
     for archivo in carpeta.iterdir():
         if archivo.is_symlink() or (archivo.is_file() and archivo.suffix.lower() in EXTENSIONES):
             archivo.unlink()
 
 
 def copiar_autorizados() -> None:
+    """Copia en data/raw/ los frames de las 4 personas autorizadas desde videos/."""
     for persona in PERSONAS:
         origen = CARPETA_VIDEOS / persona
         destino = CARPETA_RAW / persona
@@ -60,6 +62,7 @@ def copiar_autorizados() -> None:
 
 
 def integrar_todas_sesiones_extra() -> None:
+    """Enlaza con symlinks todas las imágenes de sesiones extra en data/raw/data/."""
     if not CARPETA_EXTRA.exists():
         return
 
@@ -92,6 +95,7 @@ def integrar_todas_sesiones_extra() -> None:
 
 
 def descargar_no_autorizados() -> None:
+    """Descarga hasta 5,000 rostros distintos de LFW con kagglehub en data/raw/no_autorizado/."""
     destino = CARPETA_RAW / "no_autorizado"
     destino.mkdir(parents=True, exist_ok=True)
     existentes = [p for p in destino.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES]
@@ -135,6 +139,7 @@ def descargar_no_autorizados() -> None:
 
 
 def main() -> None:
+    """Ejecuta el armado completo del dataset crudo y muestra el total por clase."""
     print("Copiando imágenes de personas autorizadas...")
     copiar_autorizados()
     integrar_todas_sesiones_extra()

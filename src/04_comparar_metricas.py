@@ -20,6 +20,7 @@ GRAFICA_PATH = RAIZ / "models" / "comparacion_modelos.png"
 
 
 def main() -> None:
+    """Imprime la tabla ordenada de los 5 modelos y genera la gráfica comparativa en PNG."""
     if not RESULTADOS_JSON.exists():
         raise FileNotFoundError(f"No se encontró {RESULTADOS_JSON}. Entrena los modelos primero.")
 

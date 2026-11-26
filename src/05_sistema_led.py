@@ -54,6 +54,7 @@ class CamaraSinLag:
     """Lee frames en un hilo aparte y descarta los viejos para evitar retraso en IP Webcam."""
 
     def __init__(self, fuente: str):
+        """Abre la cámara o IP Webcam y arranca el hilo lector en segundo plano."""
         origen: int | str = int(fuente) if fuente.isdigit() else fuente
         self.cap = cv2.VideoCapture(origen)
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -67,6 +68,7 @@ class CamaraSinLag:
         self.hilo.start()
 
     def _bucle_lectura(self) -> None:
+        """Lee frames continuamente y sobrescribe el último para descartar cuadros atrasados."""
         while self.activo:
             ok, frame = self.cap.read()
             if not ok:
@@ -76,16 +78,19 @@ class CamaraSinLag:
                 self.frame = frame
 
     def leer_ultimo(self) -> np.ndarray | None:
+        """Devuelve una copia del frame más reciente capturado por la cámara."""
         with self.lock:
             return None if self.frame is None else self.frame.copy()
 
     def cerrar(self) -> None:
+        """Detiene el hilo lector y libera la conexión de video."""
         self.activo = False
         self.hilo.join(timeout=1.0)
         self.cap.release()
 
 
 def cargar_modelo(clave: str):
+    """Carga el modelo entrenado (.keras o .joblib) y devuelve si corresponde a CNN."""
     ruta = MODELOS[clave]
     if not ruta.exists():
         raise FileNotFoundError(f"No se encontró el modelo: {ruta}")
@@ -123,6 +128,7 @@ def recortar_rostro_yunet(img_bgr: np.ndarray, face: np.ndarray) -> np.ndarray |
 
 
 def predecir(modelo, es_cnn: bool, rostro_norm: np.ndarray) -> tuple[int, float]:
+    """Predice la clase y probabilidad de confianza de un rostro 64x64 normalizado."""
     if es_cnn:
         probs = modelo.predict(rostro_norm[np.newaxis, ..., np.newaxis], verbose=0)[0]
         clase = int(np.argmax(probs))
@@ -137,6 +143,7 @@ def predecir(modelo, es_cnn: bool, rostro_norm: np.ndarray) -> tuple[int, float]
 
 
 def _enviar_http_sync(esp32_ip: str, comando: str) -> None:
+    """Envía la petición HTTP GET /estado?c=<comando> al servidor del ESP32."""
     base = esp32_ip if esp32_ip.startswith("http") else f"http://{esp32_ip}"
     url = f"{base.rstrip('/')}/estado?c={comando}"
     try:
@@ -148,6 +155,7 @@ def _enviar_http_sync(esp32_ip: str, comando: str) -> None:
 
 
 def enviar_http_esp32(esp32_ip: str | None, comando: str, esperar: bool = False) -> None:
+    """Despacha el comando HTTP al ESP32 en un hilo aparte para no frenar el video."""
     if not esp32_ip:
         return
     if esperar:
@@ -157,6 +165,7 @@ def enviar_http_esp32(esp32_ip: str | None, comando: str, esperar: bool = False)
 
 
 def main() -> None:
+    """Ejecuta el bucle en vivo: lee video, detecta/clasifica rostros y actualiza los LEDs del ESP32."""
     parser = argparse.ArgumentParser(description="Reconocimiento facial en tiempo real + ESP32 HTTP.")
     parser.add_argument("--modelo", choices=MODELOS.keys(), default="svm", help="Modelo a usar (default: svm)")
     parser.add_argument(

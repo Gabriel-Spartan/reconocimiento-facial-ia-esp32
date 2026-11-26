@@ -31,6 +31,7 @@ SEMILLA = 42
 
 
 def guardar_resultado(nombre: str, datos: dict) -> None:
+    """Guarda o actualiza las métricas del modelo en models/resultados.json."""
     resultados = {}
     if RESULTADOS_JSON.exists():
         resultados = json.loads(RESULTADOS_JSON.read_text(encoding="utf-8"))
@@ -39,6 +40,7 @@ def guardar_resultado(nombre: str, datos: dict) -> None:
 
 
 def main() -> None:
+    """Construye y entrena la CNN propia en TensorFlow/Keras con EarlyStopping y evalúa en Test."""
     tf.keras.utils.set_random_seed(SEMILLA)
 
     data = np.load(DATASET_NPZ, allow_pickle=True)
