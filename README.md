@@ -1,35 +1,33 @@
 # Reconocimiento Facial con IA y Señalización LED (ESP32)
 
-Sistema de detección y reconocimiento facial en tiempo real que clasifica **5 categorías** (4 personas autorizadas + no autorizados) combinando:
+Sistema de detección y reconocimiento facial en tiempo real que clasifica **5 categorías** (4 personas autorizadas + no autorizados) y compara **5 algoritmos de IA entrenados desde cero**:
 
-* **Detección y alineación facial:** **YuNet** (`cv2.FaceDetectorYN`, OpenCV) con soporte para múltiples rostros, inclinaciones y perfiles.
-* **Extracción de características:**
-  * **SFace (`128` embeddings preentrenados):** entrada para **SVM, Random Forest, KNN y Árbol de Decisión**.
-  * **Imagen alineada `64×64` en escala de grises:** entrada para que la **CNN propia (TensorFlow/Keras)** extraiga sus propias características.
+* **Detección y recorte facial:** **YuNet** (`cv2.FaceDetectorYN`, 228 KB) usado **únicamente** para detectar el rostro y recortarlo/alinearlo a `64×64` en escala de grises + `equalizeHist`.
+* **Clasificación (100% entrenada desde cero sobre `64×64`):** **SVM** (`PCA 120`), **CNN** (TensorFlow/Keras), **Random Forest**, **KNN** (`PCA 60`) y **Árbol de Decisión**.
 
-## Resultados en Test (15%)
+## Resultados en Test (15% — 3,420 rostros)
 
 | Modelo | Entrada | Accuracy | F1 Macro | Tiempo `.fit()` |
 | :--- | :--- | :---: | :---: | :---: |
-| **SVM (`rbf, C=10`)** *(Ganador)* | SFace 128D | **99.94%** | **0.9993** | 7.40 s |
-| **CNN (`17` épocas)** | 64×64 alineado | **99.50%** | **0.9943** | 439.90 s |
-| **Random Forest (`200` árboles)** | SFace 128D | **99.09%** | **0.9911** | 3.69 s |
-| **KNN (`k=1, cosine`)** | SFace 128D | **97.72%** | **0.9761** | **0.002 s** |
-| **Árbol de Decisión** | SFace 128D | **94.36%** | **0.9421** | 2.95 s |
+| **SVM (`rbf, C=10`)** *(Ganador)* | 64×64 + PCA 120 | **99.65%** | **0.9963** | 26.12 s |
+| **CNN (`10` épocas)** | 64×64 (2D) | **99.39%** | **0.9938** | 206.70 s |
+| **Random Forest (`200` árboles)** | 64×64 (4096 px) | **98.63%** | **0.9853** | 18.66 s |
+| **KNN (`k=1, cosine`)** | 64×64 + PCA 60 | **98.39%** | **0.9822** | **3.96 s** |
+| **Árbol de Decisión (`depth=20`)** | 64×64 (4096 px) | **90.29%** | **0.8996** | 75.16 s |
 
-## Clases y Colores
+## Clases y Colores (ESP32)
 
-| Clase | Persona / Estado | Color |
-| :---: | :--- | :--- |
-| `0` | No Autorizado | Rojo |
-| `1` | Gabriel Llerena | Verde |
-| `2` | Paul Hurtado | Morado |
-| `3` | Erick Aguilar | Azul |
-| `4` | Maybelline Navarro | Blanco |
+| Clase | Pin ESP32 | Persona / Estado | Color |
+| :---: | :---: | :--- | :--- |
+| `0` | `GPIO 23` | No Autorizado | Rojo |
+| `1` | `GPIO 22` | Gabriel Llerena | Verde |
+| `2` | `GPIO 21` | Paul Hurtado | Morado |
+| `3` | `GPIO 19` | Erick Aguilar | Azul |
+| `4` | `GPIO 18` | Maybelline Navarro | Blanco |
 
 ## Cómo clonar y ejecutar el sistema (`05_sistema_led.py`)
 
-Los modelos entrenados y los `.onnx` preentrenados (`YuNet` y `SFace`) están incluidos en `models/`, así que **solo necesitas clonar, instalar dependencias y ejecutar** (funciona también sin ESP32 conectado):
+Los 5 modelos entrenados y el detector YuNet (`228 KB`) están incluidos en `models/`, así que **solo necesitas clonar, instalar dependencias y ejecutar**:
 
 ### 1. Crear entorno virtual e instalar dependencias (Python 3.12)
 
@@ -51,15 +49,15 @@ pip install -r requirements.txt
 
 **Prueba rápida con webcam de la laptop (sin ESP32):**
 ```bash
-python src/05_sistema_led.py
+python src/05_sistema_led.py --fuente 0 --esp32-ip ""
 ```
 
 **Sistema completo en red del celular (Cámara IP + ESP32 con 5 LEDs por Wi-Fi):**
 ```bash
 python src/05_sistema_led.py \
   --modelo svm \
-  --fuente http://192.168.43.1:8080/video \
-  --esp32-ip 192.168.43.120
+  --fuente http://<IP_DE_IP_WEBCAM>:8080/video \
+  --esp32-ip 10.253.206.69
 ```
 
 También puedes elegir cualquiera de los otros modelos entrenados (`--modelo cnn`, `rf`, `knn` o `arbol`). Para cerrar la ventana presiona **`q`**, **`ESC`** o el botón **`X`**.

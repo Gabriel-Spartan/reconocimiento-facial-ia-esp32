@@ -4,7 +4,9 @@
 Nodo de Procesamiento IA (Laptop Fedora):
 - Lee video sin lag usando un hilo lector que conserva siempre el último frame.
 - Rota automáticamente 90° en sentido horario cuando usa IP Webcam (celular de pie).
-- Detecta y alinea múltiples rostros con YuNet + clasifica con SFace/CNN.
+- Usa YuNet ÚNICAMENTE para detectar y recortar/alinear rostros a 64x64 gris.
+- Clasifica cada rostro recortado directamente con el modelo propio elegido
+  (svm, cnn, rf, knn o arbol) sin redes preentrenadas de extracción de rasgos.
 - Confirma el estado tras N frames consecutivos iguales y envía HTTP al ESP32
   en segundo plano (/estado?c=0..4 o X).
 
@@ -28,8 +30,7 @@ import numpy as np
 
 RAIZ = Path(__file__).resolve().parent.parent
 YUNET_PATH = RAIZ / "models" / "pretrained" / "face_detection_yunet_2023mar.onnx"
-SFACE_PATH = RAIZ / "models" / "pretrained" / "face_recognition_sface_2021dec.onnx"
-TAMANO_IMG = 64
+TAMANO = 64
 MAX_ANCHO_VIDEO = 640
 
 CLASES_INFO = {
@@ -94,21 +95,45 @@ def cargar_modelo(clave: str):
     return joblib.load(ruta), False
 
 
-def predecir(modelo, es_cnn: bool, reconocedor, alineado_bgr: np.ndarray) -> tuple[int, float]:
+def recortar_rostro_yunet(img_bgr: np.ndarray, face: np.ndarray) -> np.ndarray | None:
+    """Alinea el rostro por los ojos detectados por YuNet y devuelve 64x64 normalizado [0, 1]."""
+    rx, ry = float(face[4]), float(face[5])
+    lx, ly = float(face[6]), float(face[7])
+    if lx < rx:
+        rx, ry, lx, ly = lx, ly, rx, ry
+    angulo = float(np.degrees(np.arctan2(ly - ry, lx - rx)))
+
+    x, y, w, h = float(face[0]), float(face[1]), float(face[2]), float(face[3])
+    cx, cy = x + w / 2.0, y + h / 2.0
+    h_img, w_img = img_bgr.shape[:2]
+
+    M = cv2.getRotationMatrix2D((cx, cy), angulo, 1.0)
+    rotada = cv2.warpAffine(img_bgr, M, (w_img, h_img), borderMode=cv2.BORDER_REFLECT_101)
+
+    x1 = max(0, int(round(x)))
+    y1 = max(0, int(round(y)))
+    x2 = min(w_img, int(round(x + w)))
+    y2 = min(h_img, int(round(y + h)))
+    if x2 <= x1 or y2 <= y1:
+        return None
+
+    gris = cv2.cvtColor(rotada[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
+    rostro = cv2.equalizeHist(cv2.resize(gris, (TAMANO, TAMANO)))
+    return rostro.astype(np.float32) / 255.0
+
+
+def predecir(modelo, es_cnn: bool, rostro_norm: np.ndarray) -> tuple[int, float]:
     if es_cnn:
-        gris = cv2.cvtColor(alineado_bgr, cv2.COLOR_BGR2GRAY)
-        rostro = cv2.equalizeHist(cv2.resize(gris, (TAMANO_IMG, TAMANO_IMG))).astype(np.float32) / 255.0
-        probs = modelo.predict(rostro[np.newaxis, ..., np.newaxis], verbose=0)[0]
+        probs = modelo.predict(rostro_norm[np.newaxis, ..., np.newaxis], verbose=0)[0]
         clase = int(np.argmax(probs))
         return clase, float(probs[clase])
 
-    emb = reconocedor.feature(alineado_bgr).reshape(1, -1).astype(np.float32)
-    emb = emb / np.maximum(np.linalg.norm(emb, axis=-1, keepdims=True), 1e-8)
+    vector = rostro_norm.reshape(1, -1)
     if hasattr(modelo, "predict_proba"):
-        probs = modelo.predict_proba(emb)[0]
+        probs = modelo.predict_proba(vector)[0]
         clase = int(np.argmax(probs))
         return clase, float(probs[clase])
-    return int(modelo.predict(emb)[0]), 1.0
+    return int(modelo.predict(vector)[0]), 1.0
 
 
 def _enviar_http_sync(esp32_ip: str, comando: str) -> None:
@@ -150,7 +175,6 @@ def main() -> None:
 
     es_camara_ip = not args.fuente.isdigit()
     detector = cv2.FaceDetectorYN.create(str(YUNET_PATH), "", (320, 320), 0.7, 0.3, 5000)
-    reconocedor = cv2.FaceRecognizerSF.create(str(SFACE_PATH), "")
     modelo, es_cnn = cargar_modelo(args.modelo)
     cam = CamaraSinLag(args.fuente)
 
@@ -187,15 +211,17 @@ def main() -> None:
                 faces_ord = sorted(faces, key=lambda f: f[2] * f[3], reverse=True)
                 comando_frame = None
                 for face in faces_ord:
-                    x, y, w, h = face[:4].astype(int)
-                    alineado = reconocedor.alignCrop(frame, face)
-                    clase_id, confianza = predecir(modelo, es_cnn, reconocedor, alineado)
+                    rostro_norm = recortar_rostro_yunet(frame, face)
+                    if rostro_norm is None:
+                        continue
 
+                    clase_id, confianza = predecir(modelo, es_cnn, rostro_norm)
                     if clase_id != 0 and confianza < args.umbral:
                         clase_id = 0
                     if comando_frame is None:
                         comando_frame = str(clase_id)
 
+                    x, y, w, h = face[:4].astype(int)
                     nombre, color = CLASES_INFO[clase_id]
                     etiqueta = f"{nombre} ({confianza * 100:.0f}%)"
                     cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
@@ -203,6 +229,9 @@ def main() -> None:
                     y_texto = max(y - 10, th + 6)
                     cv2.rectangle(frame, (x, y_texto - th - 6), (x + tw + 6, y_texto + 4), (0, 0, 0), -1)
                     cv2.putText(frame, etiqueta, (x + 3, y_texto), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+
+                if comando_frame is None:
+                    comando_frame = "X"
 
             if comando_frame == candidato:
                 conteo += 1

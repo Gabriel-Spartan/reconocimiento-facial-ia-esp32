@@ -1,11 +1,8 @@
 """
 03_svm.py
 
-Entrena y evalúa SVM (SVC) sobre los 128 embeddings faciales de SFace:
-- Selecciona la mejor combinación de kernel y C en Validación (15%).
-- Mide el tiempo de entrenamiento (.fit()) con time.perf_counter().
-- Evalúa Accuracy y F1-Score en Test (15%).
-- Guarda el modelo en models/svm_rostro.joblib y sus métricas en models/resultados.json.
+Entrena y evalúa SVM (SVC) sobre los rostros recortados 64x64 usando
+StandardScaler + PCA(120) propios (ajustados solo en Train, sin redes preentrenadas).
 """
 
 import json
@@ -14,13 +11,17 @@ import time
 
 import joblib
 import numpy as np
+from sklearn.decomposition import PCA
 from sklearn.metrics import accuracy_score, classification_report, f1_score
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
 RAIZ = Path(__file__).resolve().parent.parent
 DATASET_NPZ = RAIZ / "data" / "processed" / "dataset.npz"
 MODELO_PATH = RAIZ / "models" / "svm_rostro.joblib"
 RESULTADOS_JSON = RAIZ / "models" / "resultados.json"
+PCA_COMPONENTES = 120
 SEMILLA = 42
 
 
@@ -36,25 +37,40 @@ def main() -> None:
     data = np.load(DATASET_NPZ, allow_pickle=True)
     clases = list(data["clases"])
 
-    X_train, y_train = data["X_emb_train"], data["y_train"]
-    X_val, y_val = data["X_emb_val"], data["y_val"]
-    X_test, y_test = data["X_emb_test"], data["y_test"]
+    X_train = data["X_train"].reshape(len(data["X_train"]), -1)
+    y_train = data["y_train"]
+    X_val = data["X_val"].reshape(len(data["X_val"]), -1)
+    y_val = data["y_val"]
+    X_test = data["X_test"].reshape(len(data["X_test"]), -1)
+    y_test = data["y_test"]
+
+    print(f"Calculando StandardScaler + PCA({PCA_COMPONENTES}) propios para buscar mejor SVM...")
+    prep = Pipeline([("scaler", StandardScaler()), ("pca", PCA(n_components=PCA_COMPONENTES, random_state=SEMILLA))])
+    X_tr_pca = prep.fit_transform(X_train)
+    X_va_pca = prep.transform(X_val)
 
     mejor_cfg = ("rbf", 10.0)
     mejor_val_acc = -1.0
-    print("Buscando mejor configuración de SVM en Validación (embeddings SFace 128D):")
+    print("Buscando mejor configuración de SVM en Validación:")
     for kernel in ["linear", "rbf"]:
         for C in [1.0, 10.0]:
             svm_tmp = SVC(kernel=kernel, C=C, random_state=SEMILLA)
-            svm_tmp.fit(X_train, y_train)
-            val_acc = accuracy_score(y_val, svm_tmp.predict(X_val))
+            svm_tmp.fit(X_tr_pca, y_train)
+            val_acc = accuracy_score(y_val, svm_tmp.predict(X_va_pca))
             print(f"  kernel={kernel:<6} C={C:<4} -> Val Accuracy: {val_acc:.4f}")
             if val_acc > mejor_val_acc:
                 mejor_val_acc = val_acc
                 mejor_cfg = (kernel, C)
 
     kernel, C = mejor_cfg
-    modelo = SVC(kernel=kernel, C=C, probability=True, random_state=SEMILLA)
+    print(f"\nEntrenando pipeline final SVM (64x64 -> PCA={PCA_COMPONENTES}, kernel={kernel}, C={C})...")
+    modelo = Pipeline(
+        [
+            ("scaler", StandardScaler()),
+            ("pca", PCA(n_components=PCA_COMPONENTES, random_state=SEMILLA)),
+            ("svm", SVC(kernel=kernel, C=C, probability=True, random_state=SEMILLA)),
+        ]
+    )
     inicio = time.perf_counter()
     modelo.fit(X_train, y_train)
     tiempo_entrenamiento = time.perf_counter() - inicio
@@ -64,7 +80,7 @@ def main() -> None:
     f1_macro = f1_score(y_test, y_pred, average="macro")
     f1_weighted = f1_score(y_test, y_pred, average="weighted")
 
-    print(f"\n=== Resultados SVM (SFace 128D, kernel={kernel}, C={C}) en Test ===")
+    print(f"\n=== Resultados SVM (64x64, PCA={PCA_COMPONENTES}, kernel={kernel}, C={C}) en Test ===")
     print(f"Accuracy:               {acc:.4f}")
     print(f"F1-Score (macro):       {f1_macro:.4f}")
     print(f"F1-Score (weighted):    {f1_weighted:.4f}")
@@ -76,7 +92,7 @@ def main() -> None:
     guardar_resultado(
         "SVM",
         {
-            "entrada": "SFace_128D",
+            "entrada": "64x64_PCA120",
             "kernel": kernel,
             "C": C,
             "accuracy": round(float(acc), 4),

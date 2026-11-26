@@ -1,11 +1,8 @@
 """
 03_knn.py
 
-Entrena y evalúa K-Nearest Neighbors (KNN) sobre los 128 embeddings faciales de SFace:
-- Selecciona el mejor K en Validación (15%) usando distancia coseno.
-- Mide el tiempo de entrenamiento (.fit()) con time.perf_counter().
-- Evalúa Accuracy y F1-Score en Test (15%).
-- Guarda el modelo en models/knn_rostro.joblib y sus métricas en models/resultados.json.
+Entrena y evalúa K-Nearest Neighbors (KNN) sobre los rostros recortados 64x64
+con StandardScaler + PCA(60) propios (ajustados solo en Train) y distancia coseno.
 """
 
 import json
@@ -14,13 +11,18 @@ import time
 
 import joblib
 import numpy as np
+from sklearn.decomposition import PCA
 from sklearn.metrics import accuracy_score, classification_report, f1_score
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
 RAIZ = Path(__file__).resolve().parent.parent
 DATASET_NPZ = RAIZ / "data" / "processed" / "dataset.npz"
 MODELO_PATH = RAIZ / "models" / "knn_rostro.joblib"
 RESULTADOS_JSON = RAIZ / "models" / "resultados.json"
+PCA_COMPONENTES = 60
+SEMILLA = 42
 
 
 def guardar_resultado(nombre: str, datos: dict) -> None:
@@ -35,23 +37,37 @@ def main() -> None:
     data = np.load(DATASET_NPZ, allow_pickle=True)
     clases = list(data["clases"])
 
-    X_train, y_train = data["X_emb_train"], data["y_train"]
-    X_val, y_val = data["X_emb_val"], data["y_val"]
-    X_test, y_test = data["X_emb_test"], data["y_test"]
+    X_train = data["X_train"].reshape(len(data["X_train"]), -1)
+    y_train = data["y_train"]
+    X_val = data["X_val"].reshape(len(data["X_val"]), -1)
+    y_val = data["y_val"]
+    X_test = data["X_test"].reshape(len(data["X_test"]), -1)
+    y_test = data["y_test"]
 
-    mejor_k = 3
+    # Ajustar Scaler + PCA una vez para buscar el mejor K rápido en Validación
+    prep = Pipeline([("scaler", StandardScaler()), ("pca", PCA(n_components=PCA_COMPONENTES, random_state=SEMILLA))])
+    X_tr_pca = prep.fit_transform(X_train)
+    X_va_pca = prep.transform(X_val)
+
+    mejor_k = 1
     mejor_val_acc = -1.0
-    print("Buscando mejor K en Validación (embeddings SFace 128D, cosine):")
+    print(f"Buscando mejor K en Validación (64x64 -> PCA={PCA_COMPONENTES}, cosine):")
     for k in [1, 3, 5, 7, 9]:
         knn_tmp = KNeighborsClassifier(n_neighbors=k, weights="distance", metric="cosine")
-        knn_tmp.fit(X_train, y_train)
-        val_acc = accuracy_score(y_val, knn_tmp.predict(X_val))
+        knn_tmp.fit(X_tr_pca, y_train)
+        val_acc = accuracy_score(y_val, knn_tmp.predict(X_va_pca))
         print(f"  k={k} -> Val Accuracy: {val_acc:.4f}")
         if val_acc > mejor_val_acc:
             mejor_val_acc = val_acc
             mejor_k = k
 
-    modelo = KNeighborsClassifier(n_neighbors=mejor_k, weights="distance", metric="cosine")
+    modelo = Pipeline(
+        [
+            ("scaler", StandardScaler()),
+            ("pca", PCA(n_components=PCA_COMPONENTES, random_state=SEMILLA)),
+            ("knn", KNeighborsClassifier(n_neighbors=mejor_k, weights="distance", metric="cosine")),
+        ]
+    )
     inicio = time.perf_counter()
     modelo.fit(X_train, y_train)
     tiempo_entrenamiento = time.perf_counter() - inicio
@@ -61,11 +77,11 @@ def main() -> None:
     f1_macro = f1_score(y_test, y_pred, average="macro")
     f1_weighted = f1_score(y_test, y_pred, average="weighted")
 
-    print(f"\n=== Resultados KNN (SFace 128D, cosine, k={mejor_k}) en Test ===")
+    print(f"\n=== Resultados KNN (64x64, PCA={PCA_COMPONENTES}, cosine, k={mejor_k}) en Test ===")
     print(f"Accuracy:               {acc:.4f}")
     print(f"F1-Score (macro):       {f1_macro:.4f}")
     print(f"F1-Score (weighted):    {f1_weighted:.4f}")
-    print(f"Tiempo entrenamiento:   {tiempo_entrenamiento:.6f} s\n")
+    print(f"Tiempo entrenamiento:   {tiempo_entrenamiento:.4f} s\n")
     print(classification_report(y_test, y_pred, target_names=clases, digits=4))
 
     MODELO_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +89,7 @@ def main() -> None:
     guardar_resultado(
         "KNN",
         {
-            "entrada": "SFace_128D",
+            "entrada": "64x64_PCA60",
             "k": mejor_k,
             "metric": "cosine",
             "accuracy": round(float(acc), 4),

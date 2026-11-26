@@ -1,11 +1,7 @@
 """
 03_arbol.py
 
-Entrena y evalúa el modelo Árbol de Decisión sobre los 128 embeddings faciales de SFace:
-- Selecciona la mejor profundidad (max_depth) en Validación (15%).
-- Mide el tiempo de entrenamiento (.fit()) con time.perf_counter().
-- Evalúa Accuracy y F1-Score en Test (15%).
-- Guarda el modelo en models/arbol_rostro.joblib y sus métricas en models/resultados.json.
+Entrena y evalúa Árbol de Decisión sobre los rostros recortados 64x64 (vector 1D de 4096 píxeles).
 """
 
 import json
@@ -36,13 +32,16 @@ def main() -> None:
     data = np.load(DATASET_NPZ, allow_pickle=True)
     clases = list(data["clases"])
 
-    X_train, y_train = data["X_emb_train"], data["y_train"]
-    X_val, y_val = data["X_emb_val"], data["y_val"]
-    X_test, y_test = data["X_emb_test"], data["y_test"]
+    X_train = data["X_train"].reshape(len(data["X_train"]), -1)
+    y_train = data["y_train"]
+    X_val = data["X_val"].reshape(len(data["X_val"]), -1)
+    y_val = data["y_val"]
+    X_test = data["X_test"].reshape(len(data["X_test"]), -1)
+    y_test = data["y_test"]
 
     mejor_depth = None
     mejor_val_acc = -1.0
-    print("Buscando mejor max_depth en Validación (embeddings SFace 128D):")
+    print("Buscando mejor max_depth en Validación (64x64 -> 4096 píxeles):")
     for depth in [5, 10, 15, 20, None]:
         arbol_tmp = DecisionTreeClassifier(max_depth=depth, random_state=SEMILLA)
         arbol_tmp.fit(X_train, y_train)
@@ -62,7 +61,7 @@ def main() -> None:
     f1_macro = f1_score(y_test, y_pred, average="macro")
     f1_weighted = f1_score(y_test, y_pred, average="weighted")
 
-    print(f"\n=== Resultados Árbol de Decisión (SFace 128D, max_depth={mejor_depth}) en Test ===")
+    print(f"\n=== Resultados Árbol de Decisión (64x64, max_depth={mejor_depth}) en Test ===")
     print(f"Accuracy:               {acc:.4f}")
     print(f"F1-Score (macro):       {f1_macro:.4f}")
     print(f"F1-Score (weighted):    {f1_weighted:.4f}")
@@ -74,7 +73,7 @@ def main() -> None:
     guardar_resultado(
         "Arbol_Decision",
         {
-            "entrada": "SFace_128D",
+            "entrada": "64x64_pixeles",
             "max_depth": mejor_depth,
             "accuracy": round(float(acc), 4),
             "f1_macro": round(float(f1_macro), 4),
