@@ -18,11 +18,11 @@ Cada LED se conecta con una **resistencia de 220 Ω** en serie entre su pin GPIO
 
 | Parámetro `c` | Pin ESP32 | Clase | Persona / Estado | Color LED |
 | :---: | :---: | :--- | :--- | :--- |
-| `'0'` | `GPIO 25` | `no_autorizado` | Acceso denegado | **Rojo** |
-| `'1'` | `GPIO 26` | `gabriel_llerena` | Gabriel Llerena | **Verde** |
-| `'2'` | `GPIO 27` | `paul_hurtado` | Paul Hurtado | **Morado** |
-| `'3'` | `GPIO 14` | `erick_aguilar` | Erick Aguilar | **Azul** |
-| `'4'` | `GPIO 33` | `maybelline_navarro` | Maybelline Navarro | **Blanco** |
+| `'0'` | `GPIO 23` | `no_autorizado` | Acceso denegado | **Rojo** |
+| `'1'` | `GPIO 22` | `gabriel_llerena` | Gabriel Llerena | **Verde** |
+| `'2'` | `GPIO 21` | `paul_hurtado` | Paul Hurtado | **Morado** |
+| `'3'` | `GPIO 19` | `erick_aguilar` | Erick Aguilar | **Azul** |
+| `'4'` | `GPIO 18` | `maybelline_navarro` | Maybelline Navarro | **Blanco** |
 | `'X'` | — | *(sin rostro)* | En espera (Standby) | **Todos apagados** |
 
 ## Compilar y Subir el Firmware

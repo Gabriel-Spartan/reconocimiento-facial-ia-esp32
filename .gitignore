@@ -22,3 +22,6 @@ data/processed/*
 .DS_Store
 .vscode/
 .idea/
+
+# Informe
+informe-ape

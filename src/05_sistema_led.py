@@ -2,24 +2,21 @@
 05_sistema_led.py
 
 Nodo de Procesamiento IA (Laptop Fedora):
-- Lee video desde la cámara IP del celular (ej. http://192.168.43.1:8080/video)
-  o desde la webcam local (por defecto: 0).
+- Lee video sin lag usando un hilo lector que conserva siempre el último frame.
+- Rota automáticamente 90° en sentido horario cuando usa IP Webcam (celular de pie).
 - Detecta y alinea múltiples rostros con YuNet + clasifica con SFace/CNN.
-- Confirma el estado tras N frames consecutivos iguales para evitar parpadeos.
-- Envía comando HTTP al ESP32 en red local (/estado?c=0..4 o X) solo al cambiar de estado.
-- Si no se indica --esp32-ip, funciona solo con la cámara mostrando recuadros en pantalla.
+- Confirma el estado tras N frames consecutivos iguales y envía HTTP al ESP32
+  en segundo plano (/estado?c=0..4 o X).
 
 Uso:
-    # Con cámara IP del celular + ESP32 por Wi-Fi (Hotspot 2.4 GHz):
-    .venv/bin/python src/05_sistema_led.py --fuente http://192.168.43.1:8080/video --esp32-ip 192.168.43.120
-
-    # Prueba rápida solo con webcam de la laptop:
-    .venv/bin/python src/05_sistema_led.py --modelo svm
+    .venv/bin/python src/05_sistema_led.py --fuente http://<IP_CELULAR>:8080/video
 """
 
 import argparse
 import os
 from pathlib import Path
+import threading
+import time
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -33,6 +30,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 YUNET_PATH = RAIZ / "models" / "pretrained" / "face_detection_yunet_2023mar.onnx"
 SFACE_PATH = RAIZ / "models" / "pretrained" / "face_recognition_sface_2021dec.onnx"
 TAMANO_IMG = 64
+MAX_ANCHO_VIDEO = 640
 
 CLASES_INFO = {
     0: ("No Autorizado", (0, 0, 255)),          # Rojo
@@ -49,6 +47,41 @@ MODELOS = {
     "knn": RAIZ / "models" / "knn_rostro.joblib",
     "arbol": RAIZ / "models" / "arbol_rostro.joblib",
 }
+
+
+class CamaraSinLag:
+    """Lee frames en un hilo aparte y descarta los viejos para evitar retraso en IP Webcam."""
+
+    def __init__(self, fuente: str):
+        origen: int | str = int(fuente) if fuente.isdigit() else fuente
+        self.cap = cv2.VideoCapture(origen)
+        self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        if not self.cap.isOpened():
+            raise RuntimeError(f"No se pudo abrir la fuente de video: {fuente}")
+
+        self.lock = threading.Lock()
+        self.frame = None
+        self.activo = True
+        self.hilo = threading.Thread(target=self._bucle_lectura, daemon=True)
+        self.hilo.start()
+
+    def _bucle_lectura(self) -> None:
+        while self.activo:
+            ok, frame = self.cap.read()
+            if not ok:
+                time.sleep(0.01)
+                continue
+            with self.lock:
+                self.frame = frame
+
+    def leer_ultimo(self) -> np.ndarray | None:
+        with self.lock:
+            return None if self.frame is None else self.frame.copy()
+
+    def cerrar(self) -> None:
+        self.activo = False
+        self.hilo.join(timeout=1.0)
+        self.cap.release()
 
 
 def cargar_modelo(clave: str):
@@ -78,27 +111,24 @@ def predecir(modelo, es_cnn: bool, reconocedor, alineado_bgr: np.ndarray) -> tup
     return int(modelo.predict(emb)[0]), 1.0
 
 
-def enviar_http_esp32(esp32_ip: str | None, comando: str) -> None:
-    if not esp32_ip:
-        print(f"[SIN ESP32] Estado -> '{comando}'")
-        return
-
+def _enviar_http_sync(esp32_ip: str, comando: str) -> None:
     base = esp32_ip if esp32_ip.startswith("http") else f"http://{esp32_ip}"
     url = f"{base.rstrip('/')}/estado?c={comando}"
     try:
-        with urlopen(url, timeout=1.0) as resp:
+        with urlopen(url, timeout=1.5) as resp:
             cuerpo = resp.read().decode("utf-8", errors="ignore").strip()
         print(f"[ESP32] GET {url} -> '{cuerpo}'")
     except (URLError, TimeoutError, OSError) as e:
         print(f"[ESP32] Error enviando '{comando}' a {url}: {e}")
 
 
-def abrir_fuente_video(fuente: str) -> cv2.VideoCapture:
-    origen: int | str = int(fuente) if fuente.isdigit() else fuente
-    cap = cv2.VideoCapture(origen)
-    if not cap.isOpened():
-        raise RuntimeError(f"No se pudo abrir la fuente de video: {fuente}")
-    return cap
+def enviar_http_esp32(esp32_ip: str | None, comando: str, esperar: bool = False) -> None:
+    if not esp32_ip:
+        return
+    if esperar:
+        _enviar_http_sync(esp32_ip, comando)
+    else:
+        threading.Thread(target=_enviar_http_sync, args=(esp32_ip, comando), daemon=True).start()
 
 
 def main() -> None:
@@ -106,23 +136,23 @@ def main() -> None:
     parser.add_argument("--modelo", choices=MODELOS.keys(), default="svm", help="Modelo a usar (default: svm)")
     parser.add_argument(
         "--fuente",
-        default="0",
-        help="Índice de webcam (ej. 0) o URL de cámara IP (ej. http://192.168.43.1:8080/video)",
+        default="http://192.168.1.5:8080/video",
+        help="URL de IP Webcam o 0 para webcam local",
     )
     parser.add_argument(
         "--esp32-ip",
-        default=None,
-        help="IP del ESP32 en el Hotspot (ej. 192.168.43.120). Si se omite, corre solo con cámara.",
+        default="10.253.206.69",
+        help="IP del ESP32 en el Hotspot (default: 10.253.206.69). Usa '' para desactivar.",
     )
-    parser.add_argument("--frames", type=int, default=5, help="Frames consecutivos para confirmar estado (default: 5)")
+    parser.add_argument("--frames", type=int, default=4, help="Frames consecutivos para confirmar estado (default: 4)")
     parser.add_argument("--umbral", type=float, default=0.70, help="Confianza mínima para autorizar (default: 0.70)")
     args = parser.parse_args()
 
-    print(f"Cargando YuNet, SFace y modelo '{args.modelo}'...")
+    es_camara_ip = not args.fuente.isdigit()
     detector = cv2.FaceDetectorYN.create(str(YUNET_PATH), "", (320, 320), 0.7, 0.3, 5000)
     reconocedor = cv2.FaceRecognizerSF.create(str(SFACE_PATH), "")
     modelo, es_cnn = cargar_modelo(args.modelo)
-    cap = abrir_fuente_video(args.fuente)
+    cam = CamaraSinLag(args.fuente)
 
     titulo = f"Sistema Facial + ESP32 ({args.modelo.upper()}) - q o X para salir"
     cv2.namedWindow(titulo, cv2.WINDOW_NORMAL)
@@ -131,22 +161,29 @@ def main() -> None:
     conteo = 0
     estado_actual = None
 
-    print(f"Fuente de video: {args.fuente} | ESP32: {args.esp32_ip or 'desactivado'}")
-    print("Sistema activo. Presiona 'q', ESC o X para salir.")
+    print(f"Sistema activo | Modelo: {args.modelo.upper()} | Fuente: {args.fuente} | ESP32: {args.esp32_ip or 'off'}")
     try:
         while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
+            frame = cam.leer_ultimo()
+            if frame is None:
+                time.sleep(0.01)
+                continue
+
+            if es_camara_ip:
+                frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
 
             h_img, w_img = frame.shape[:2]
+            if w_img > MAX_ANCHO_VIDEO:
+                escala = MAX_ANCHO_VIDEO / w_img
+                frame = cv2.resize(frame, (MAX_ANCHO_VIDEO, int(h_img * escala)))
+                h_img, w_img = frame.shape[:2]
+
             detector.setInputSize((w_img, h_img))
             _, faces = detector.detect(frame)
 
             if faces is None or len(faces) == 0:
                 comando_frame = "X"
             else:
-                # Priorizar el rostro más grande detectado para el LED del ESP32
                 faces_ord = sorted(faces, key=lambda f: f[2] * f[3], reverse=True)
                 comando_frame = None
                 for face in faces_ord:
@@ -187,8 +224,8 @@ def main() -> None:
             except cv2.error:
                 break
     finally:
-        enviar_http_esp32(args.esp32_ip, "X")
-        cap.release()
+        enviar_http_esp32(args.esp32_ip, "X", esperar=True)
+        cam.cerrar()
         cv2.destroyAllWindows()
 
 
